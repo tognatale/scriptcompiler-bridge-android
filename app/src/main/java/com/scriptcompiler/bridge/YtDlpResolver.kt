@@ -8,6 +8,7 @@ import com.scriptcompiler.bridge.relay.Resolver
 import com.scriptcompiler.bridge.relay.YTDLP_ARGS
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
@@ -25,8 +26,8 @@ class YtDlpResolver(context: Context) : Resolver {
         app.awaitYtDlp()
         val request = YoutubeDLRequest(pageUrl)
             .addOption("--dump-json")
-            .addOption("--legacy-server-connect")
             .addCommands(YTDLP_ARGS + "--")
+        if (needsLegacyTls(pageUrl)) request.addOption("--legacy-server-connect")
         val processId = UUID.randomUUID().toString()
         val task = executor.submit<String> { YoutubeDL.execute(request, processId, null).out }
         val out = try {
@@ -36,11 +37,16 @@ class YtDlpResolver(context: Context) : Resolver {
             task.cancel(true)
             throw IOException("yt-dlp timed out")
         } catch (e: ExecutionException) {
-            Log.w("Bridge", "yt-dlp failed: ${e.cause?.message}")
+            if (BuildConfig.DEBUG) Log.w("Bridge", "yt-dlp failed: ${e.cause?.message}")
             throw IOException(e.cause?.message ?: "yt-dlp failed", e.cause)
         }
         return parseDumpJson(out)
     }
+}
+
+internal fun needsLegacyTls(pageUrl: String): Boolean {
+    val host = pageUrl.toHttpUrlOrNull()?.host ?: return false
+    return host == "pornhub.com" || host.endsWith(".pornhub.com")
 }
 
 internal fun parseDumpJson(out: String): ResolvedMedia {

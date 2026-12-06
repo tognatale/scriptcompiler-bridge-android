@@ -27,4 +27,12 @@ class ParseDumpJsonTest {
     fun throwsWithoutUrl() {
         assertThrows(IOException::class.java) { parseDumpJson("""{"protocol":"https"}""") }
     }
+
+    @Test
+    fun legacyTlsOnlyForPornhub() {
+        assertEquals(true, needsLegacyTls("https://www.pornhub.com/view_video.php?viewkey=abc"))
+        assertEquals(true, needsLegacyTls("https://pornhub.com/view_video.php?viewkey=abc"))
+        assertEquals(false, needsLegacyTls("https://notpornhub.com/x"))
+        assertEquals(false, needsLegacyTls("https://www.xhamster.com/videos/x"))
+    }
 }
