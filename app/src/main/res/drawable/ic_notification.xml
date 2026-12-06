@@ -2,22 +2,21 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="80"
-    android:viewportHeight="80">
-    <group android:translateY="25">
-        <path
-            android:pathData="M21,7 L5,15 L21,23 M59,7 L75,15 L59,23"
-            android:strokeWidth="5.5"
-            android:strokeColor="#FFFFFF" />
-        <path
-            android:pathData="M25,23 L55,23 M25,23 Q40,-15 55,23"
-            android:strokeWidth="5"
-            android:strokeColor="#FFFFFF"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-        <path
-            android:pathData="M32.5,8.75 L32.5,23 M40,4 L40,23 M47.5,8.75 L47.5,23"
-            android:strokeWidth="3.4"
-            android:strokeColor="#FFFFFF" />
-    </group>
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M2,16 L22,16"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M7,19 L5.5,5 M17,19 L18.5,5"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M5.5,5 L9.5,16 M5.5,5 L12,16 M5.5,5 L3,16 M18.5,5 L14.5,16 M18.5,5 L12,16 M18.5,5 L21,16"
+        android:strokeWidth="0.9"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
 </vector>

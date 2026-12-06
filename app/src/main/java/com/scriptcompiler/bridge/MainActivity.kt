@@ -1,17 +1,18 @@
 package com.scriptcompiler.bridge
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -27,6 +28,10 @@ class MainActivity : Activity() {
     private lateinit var news: LinearLayout
     private lateinit var moreNews: LinearLayout
     private var shown: List<NewsItem>? = null
+    private var level = -1f
+    private var levelAnimator: ValueAnimator? = null
+    private val glow by lazy { getDrawable(R.drawable.cover_glow)!!.mutate() }
+    private val cover by lazy { LayerDrawable(arrayOf(getDrawable(R.drawable.cover), glow)) }
     private val listener: () -> Unit = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,10 +44,6 @@ class MainActivity : Activity() {
         toggle = findViewById(R.id.toggle)
         news = findViewById(R.id.news)
         moreNews = findViewById(R.id.more_news)
-        mark.laneColor = getColor(R.color.sign_on)
-        findViewById<TextView>(R.id.title).text = SpannableString(getString(R.string.app_name)).apply {
-            setSpan(ForegroundColorSpan(getColor(R.color.brand)), 0, BRAND_LETTERS, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
         toggle.setOnClickListener {
             if (BridgeState.running) BridgeService.stop(this) else BridgeService.start(this)
         }
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         BridgeState.removeListener(listener)
+        levelAnimator?.end()
         mark.active = false
         super.onStop()
     }
@@ -94,20 +96,6 @@ class MainActivity : Activity() {
     private fun render() {
         val running = BridgeState.running
         val error = BridgeState.error.takeUnless { running }
-        val ink = getColor(
-            when {
-                running -> R.color.sign_on_text
-                error != null -> R.color.sign_error_text
-                else -> R.color.text
-            }
-        )
-        sign.setBackgroundResource(
-            when {
-                running -> R.drawable.sign_on
-                error != null -> R.drawable.sign_error
-                else -> R.drawable.sign_off
-            }
-        )
         status.setText(
             when {
                 running -> R.string.status_on
@@ -115,19 +103,33 @@ class MainActivity : Activity() {
                 else -> R.string.status_off
             }
         )
-        status.setTextColor(ink)
         detail.text = error ?: getString(if (running) R.string.detail_on else R.string.detail_off)
-        detail.setTextColor(
-            when {
-                running -> getColor(R.color.sign_on_detail)
-                error != null -> ink
-                else -> getColor(R.color.text_secondary)
-            }
-        )
         toggle.isChecked = running
         toggle.isActivated = error != null
-        mark.color = if (running || error != null) ink else getColor(R.color.text_muted)
         mark.active = running
+        levelAnimator?.cancel()
+        status.setTextColor(getColor(if (error != null) R.color.warning else R.color.text))
+        if (error != null) {
+            level = 0f
+            sign.setBackgroundResource(R.drawable.cover_error)
+            mark.progress = 0f
+            return
+        }
+        val target = if (running) 1f else 0f
+        if (level < 0f) return showLevel(target)
+        levelAnimator = ValueAnimator.ofFloat(level, target).apply {
+            duration = LEVEL_MS
+            interpolator = if (running) OvershootInterpolator(1.6f) else AccelerateDecelerateInterpolator()
+            addUpdateListener { showLevel(it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    private fun showLevel(value: Float) {
+        level = value
+        if (sign.background !== cover) sign.background = cover
+        glow.alpha = (value.coerceIn(0f, 1f) * 255).toInt()
+        mark.progress = value
     }
 
     private fun renderNews() {
@@ -201,6 +203,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
-        const val BRAND_LETTERS = 6
+        const val LEVEL_MS = 750L
     }
 }

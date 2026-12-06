@@ -2,7 +2,7 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_checked="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/sign_on_text" />
+            <solid android:color="@color/accent" />
             <corners android:radius="16dp" />
             <size
                 android:width="52dp"
@@ -13,7 +13,7 @@
         <shape android:shape="rectangle">
             <stroke
                 android:width="2dp"
-                android:color="@color/sign_error_text" />
+                android:color="@color/warning" />
             <corners android:radius="16dp" />
             <size
                 android:width="52dp"

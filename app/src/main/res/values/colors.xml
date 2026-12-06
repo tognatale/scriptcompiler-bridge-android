@@ -6,13 +6,8 @@
     <color name="text">#F4F5F6</color>
     <color name="text_secondary">#A9B0B8</color>
     <color name="text_muted">#7C8590</color>
-    <color name="brand">#FF0000</color>
-    <color name="sign_on">#0B7A45</color>
-    <color name="sign_on_text">#FFFFFF</color>
-    <color name="sign_on_detail">#D9F2E5</color>
-    <color name="sign_off_line">#5E6772</color>
-    <color name="sign_error">#F5C400</color>
-    <color name="sign_error_text">#1B1600</color>
+    <color name="accent">#FA253C</color>
+    <color name="warning">#F5C400</color>
     <color name="scrim">#99000000</color>
-    <color name="icon_background">#FFFFFF</color>
+    <color name="icon_background">#121318</color>
 </resources>

@@ -16,7 +16,7 @@
                 android:right="4dp"
                 android:top="4dp">
                 <shape android:shape="oval">
-                    <solid android:color="@color/sign_on" />
+                    <solid android:color="@color/text" />
                 </shape>
             </item>
         </layer-list>
@@ -37,7 +37,7 @@
                 android:right="8dp"
                 android:top="8dp">
                 <shape android:shape="oval">
-                    <solid android:color="@color/sign_error_text" />
+                    <solid android:color="@color/warning" />
                 </shape>
             </item>
         </layer-list>
