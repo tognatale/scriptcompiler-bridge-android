@@ -13,7 +13,6 @@ import kotlin.math.roundToInt
 
 class BridgeMarkView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private var phase = 0f
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -27,6 +26,12 @@ class BridgeMarkView(context: Context, attrs: AttributeSet?) : View(context, att
     }
 
     var color = Color.WHITE
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var laneColor = Color.BLACK
         set(value) {
             field = value
             invalidate()
@@ -63,7 +68,6 @@ class BridgeMarkView(context: Context, attrs: AttributeSet?) : View(context, att
         val right = w - 25 * u
         val rise = 19 * u
         line.color = color
-        dot.color = color
 
         line.strokeWidth = 4 * u
         line.strokeCap = Paint.Cap.BUTT
@@ -97,15 +101,20 @@ class BridgeMarkView(context: Context, attrs: AttributeSet?) : View(context, att
         }
 
         if (!active) return
-        val lane = deck + 5 * u
+        line.color = laneColor
+        line.strokeWidth = 1.2f * u
+        line.strokeCap = Paint.Cap.ROUND
         for (i in 0 until LIGHTS) {
             val t = (phase + i / LIGHTS.toFloat()) % 1f
-            dot.alpha = (255 * (4 * t * (1 - t)).coerceAtMost(1f)).toInt()
-            canvas.drawCircle(left + (right - left) * t, lane, 1.6f * u, dot)
+            val x = left + (right - left - DASH * u) * t
+            line.alpha = (255 * (6 * t * (1 - t)).coerceAtMost(1f)).toInt()
+            canvas.drawLine(x, deck, x + DASH * u, deck, line)
         }
+        line.alpha = 255
     }
 
     private companion object {
-        const val LIGHTS = 3
+        const val LIGHTS = 4
+        const val DASH = 7f
     }
 }

@@ -35,6 +35,8 @@ private val SAFE_HEADERS = mapOf(
 private val REFRESH_CODES = setOf(403, 410)
 private const val SOCKET_PATH = "/ws/tracking"
 private const val PING_EVERY_MS = 3000L
+private const val MAX_SOCKETS = 8
+private const val MAX_FRAME_BYTES = 4096
 private val ALLOWED_HOSTS = setOf("127.0.0.1", "localhost")
 private val ALLOWED_ORIGIN = Regex(
     """^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://(.*\.)?scriptcompiler\.com$|^https://(www\.)?funscripted\.com$""",
@@ -53,8 +55,9 @@ class RelayServer(
     private val http = object : NanoWSD("127.0.0.1", port) {
         override fun serve(session: IHTTPSession): Response = when {
             !isWebsocketRequested(session) -> handle(session)
-            !allowed(session.headers) -> json(403, "error" to "Forbidden")
+            session.headers["origin"] == null || !allowed(session.headers) -> json(403, "error" to "Forbidden")
             session.uri != SOCKET_PATH -> notFound()
+            sockets.size >= MAX_SOCKETS -> json(503, "error" to "Busy")
             else -> super.serve(session)
         }
 
@@ -62,7 +65,12 @@ class RelayServer(
         override fun useGzipWhenAccepted(r: Response) = false
     }
 
-    private inner class IdleSocket(handshake: IHTTPSession) : WebSocket(handshake) {
+    private inner class IdleSocket(handshake: IHTTPSession) : WebSocket(
+        object : IHTTPSession by handshake {
+            private val guarded = FrameGuard(handshake.inputStream)
+            override fun getInputStream(): InputStream = guarded
+        }
+    ) {
         override fun onOpen() {
             sockets.add(this)
         }
@@ -288,3 +296,62 @@ private fun json(code: Int, vararg fields: Pair<String, Any>) =
 private fun empty(code: Int) = bytes(code, null, ByteArray(0))
 
 private fun notFound() = json(404, "error" to "Not found")
+
+internal class FrameGuard(input: InputStream) : FilterInputStream(input) {
+    private var index = 0
+    private var extra = 0
+    private var mask = 0
+    private var length = 0
+    private var left = 0
+
+    override fun read(): Int {
+        val byte = super.read()
+        if (byte < 0) return byte
+        when {
+            left > 0 -> left--
+            index == 0 -> {
+                if (byte and 0x80 == 0) throw IOException("Split frames are not allowed")
+                index = 1
+            }
+            index == 1 -> {
+                mask = if (byte and 0x80 != 0) 4 else 0
+                length = byte and 0x7F
+                if (length == 127) throw IOException("Frame too large")
+                extra = if (length == 126) 2 else 0
+                if (extra == 2) length = 0
+                index = 2
+                settle()
+            }
+            extra > 0 -> {
+                length = (length shl 8) or byte
+                extra--
+                settle()
+            }
+            else -> {
+                mask--
+                settle()
+            }
+        }
+        return byte
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
+        if (left == 0) {
+            val byte = read()
+            if (byte < 0) return byte
+            buffer[offset] = byte.toByte()
+            return 1
+        }
+        val got = super.read(buffer, offset, minOf(count, left))
+        if (got > 0) left -= got
+        return got
+    }
+
+    private fun settle() {
+        if (extra > 0) return
+        if (length > MAX_FRAME_BYTES) throw IOException("Frame too large")
+        if (mask > 0) return
+        left = length
+        index = 0
+    }
+}

@@ -462,12 +462,23 @@ class RelayServerTest {
         assertFalse(first.isAlive)
     }
 
-    private fun socket(server: RelayServer, origin: String, path: String = "/ws/tracking"): Pair<CountDownLatch, CountDownLatch> {
+    private fun socket(
+        server: RelayServer,
+        origin: String?,
+        path: String = "/ws/tracking",
+        send: String? = null,
+    ): Pair<CountDownLatch, CountDownLatch> {
         val opened = CountDownLatch(1)
         val ended = CountDownLatch(1)
-        val request = Request.Builder().url("ws://127.0.0.1:${server.listeningPort}$path").header("Origin", origin).build()
+        val request = Request.Builder().url("ws://127.0.0.1:${server.listeningPort}$path")
+            .apply { if (origin != null) header("Origin", origin) }
+            .build()
         client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) = opened.countDown()
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                opened.countDown()
+                if (send != null) webSocket.send(send)
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = ended.countDown()
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = ended.countDown()
         })
@@ -491,5 +502,29 @@ class RelayServerTest {
         val (pathOpened, pathEnded) = socket(server, "https://scriptcompiler.com", "/ws/other")
         assertTrue(pathEnded.await(5, TimeUnit.SECONDS))
         assertEquals(1L, pathOpened.count)
+        val (bareOpened, bareEnded) = socket(server, null)
+        assertTrue(bareEnded.await(5, TimeUnit.SECONDS))
+        assertEquals(1L, bareOpened.count)
+    }
+
+    @Test
+    fun socketTakesSmallMessagesAndDropsLargeOnes() {
+        val server = startRelay { throw IOException("unused") }
+        val (smallOpened, smallEnded) = socket(server, "https://scriptcompiler.com", send = "x".repeat(2000))
+        assertTrue(smallOpened.await(5, TimeUnit.SECONDS))
+        assertFalse(smallEnded.await(4, TimeUnit.SECONDS))
+        val (largeOpened, largeEnded) = socket(server, "https://scriptcompiler.com", send = "x".repeat(5000))
+        assertTrue(largeOpened.await(5, TimeUnit.SECONDS))
+        assertTrue(largeEnded.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun socketCountIsCapped() {
+        val server = startRelay { throw IOException("unused") }
+        val open = (1..8).map { socket(server, "https://scriptcompiler.com") }
+        open.forEach { assertTrue(it.first.await(5, TimeUnit.SECONDS)) }
+        val (extraOpened, extraEnded) = socket(server, "https://scriptcompiler.com")
+        assertTrue(extraEnded.await(5, TimeUnit.SECONDS))
+        assertEquals(1L, extraOpened.count)
     }
 }

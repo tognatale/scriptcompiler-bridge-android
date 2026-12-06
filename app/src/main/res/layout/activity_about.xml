@@ -111,6 +111,7 @@
                 android:id="@+id/licences"
                 style="@style/Widget.Bridge.Button.Go"
                 android:layout_marginTop="24dp"
+                android:drawableEnd="@drawable/ic_chevron"
                 android:text="@string/licences" />
 
             <TextView

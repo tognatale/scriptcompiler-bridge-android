@@ -117,5 +117,12 @@
             style="@style/Widget.Bridge.Button.Go"
             android:layout_marginTop="10dp"
             android:text="@string/open_scriptcompiler" />
+
+        <LinearLayout
+            android:id="@+id/more_news"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical" />
     </LinearLayout>
 </ScrollView>

@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private lateinit var detail: TextView
     private lateinit var toggle: Switch
     private lateinit var news: LinearLayout
+    private lateinit var moreNews: LinearLayout
     private var shown: List<NewsItem>? = null
     private val listener: () -> Unit = { render() }
 
@@ -37,6 +38,8 @@ class MainActivity : Activity() {
         detail = findViewById(R.id.status_detail)
         toggle = findViewById(R.id.toggle)
         news = findViewById(R.id.news)
+        moreNews = findViewById(R.id.more_news)
+        mark.laneColor = getColor(R.color.sign_on)
         findViewById<TextView>(R.id.title).text = SpannableString(getString(R.string.app_name)).apply {
             setSpan(ForegroundColorSpan(getColor(R.color.brand)), 0, BRAND_LETTERS, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -105,7 +108,13 @@ class MainActivity : Activity() {
                 else -> R.drawable.sign_off
             }
         )
-        status.setText(if (running) R.string.status_on else R.string.status_off)
+        status.setText(
+            when {
+                running -> R.string.status_on
+                error != null -> R.string.status_blocked
+                else -> R.string.status_off
+            }
+        )
         status.setTextColor(ink)
         detail.text = error ?: getString(if (running) R.string.detail_on else R.string.detail_off)
         detail.setTextColor(
@@ -126,7 +135,8 @@ class MainActivity : Activity() {
         if (items == shown) return
         shown = items
         news.removeAllViews()
-        items.forEach { news.addView(card(it)) }
+        moreNews.removeAllViews()
+        items.forEachIndexed { index, item -> (if (index == 0) news else moreNews).addView(card(item)) }
     }
 
     private fun card(item: NewsItem): View {
@@ -157,6 +167,7 @@ class MainActivity : Activity() {
         item.actions.forEach { action ->
             val button = Button(this, null, 0, R.style.Widget_Bridge_Button)
             button.text = action.label
+            if (action.style == "PRIMARY") button.setTextColor(getColor(R.color.background))
             button.setBackgroundResource(
                 when (action.style) {
                     "PRIMARY" -> R.drawable.button_primary
