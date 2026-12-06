@@ -9,6 +9,9 @@ import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -44,6 +47,9 @@ class MainActivity : Activity() {
         toggle = findViewById(R.id.toggle)
         news = findViewById(R.id.news)
         moreNews = findViewById(R.id.more_news)
+        findViewById<TextView>(R.id.title).text = SpannableString(getString(R.string.app_name)).apply {
+            setSpan(ForegroundColorSpan(getColor(R.color.brand)), 0, BRAND_LETTERS, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         toggle.setOnClickListener {
             if (BridgeState.running) BridgeService.stop(this) else BridgeService.start(this)
         }
@@ -204,5 +210,6 @@ class MainActivity : Activity() {
     private companion object {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
         const val LEVEL_MS = 750L
+        const val BRAND_LETTERS = 6
     }
 }
