@@ -82,6 +82,11 @@ class RelayHelpersTest {
             "https://localhost/x",
             "not a url",
             "",
+            "https://www.pornhub.com\\@evil.example/x",
+            "https://user:pw@www.pornhub.com/x",
+            "https://www.pornhub.com:8443/x",
+            "https://www.pornhub.com/x y",
+            "https://www.pornhub.com/x\n",
         )) {
             assertFalse(url, isSupportedPage(url))
         }

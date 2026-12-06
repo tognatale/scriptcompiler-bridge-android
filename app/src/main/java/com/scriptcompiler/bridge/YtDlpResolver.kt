@@ -1,6 +1,7 @@
 package com.scriptcompiler.bridge
 
 import android.content.Context
+import android.util.Log
 import com.scriptcompiler.bridge.relay.RESOLVE_TIMEOUT_MS
 import com.scriptcompiler.bridge.relay.ResolvedMedia
 import com.scriptcompiler.bridge.relay.Resolver
@@ -24,6 +25,7 @@ class YtDlpResolver(context: Context) : Resolver {
         app.awaitYtDlp()
         val request = YoutubeDLRequest(pageUrl)
             .addOption("--dump-json")
+            .addOption("--legacy-server-connect")
             .addCommands(YTDLP_ARGS + "--")
         val processId = UUID.randomUUID().toString()
         val task = executor.submit<String> { YoutubeDL.execute(request, processId, null).out }
@@ -34,6 +36,7 @@ class YtDlpResolver(context: Context) : Resolver {
             task.cancel(true)
             throw IOException("yt-dlp timed out")
         } catch (e: ExecutionException) {
+            Log.w("Bridge", "yt-dlp failed: ${e.cause?.message}")
             throw IOException(e.cause?.message ?: "yt-dlp failed", e.cause)
         }
         return parseDumpJson(out)

@@ -25,10 +25,15 @@ internal val VIDEO_SITES = listOf(
 private val URI_ATTR = Regex("URI=\"([^\"]*)\"")
 private val random = SecureRandom()
 
-internal fun isSupportedPage(url: String): Boolean {
-    val parsed = url.toHttpUrlOrNull() ?: return false
-    return parsed.scheme == "https" && VIDEO_SITES.any { parsed.host == it || parsed.host.endsWith(".$it") }
+internal fun supportedPage(url: String): String? {
+    if (url.any { it <= ' ' || it == '\\' || it == '\u007f' }) return null
+    val parsed = url.toHttpUrlOrNull() ?: return null
+    val ok = parsed.scheme == "https" && parsed.port == 443 && parsed.username.isEmpty() && parsed.password.isEmpty() &&
+        VIDEO_SITES.any { parsed.host == it || parsed.host.endsWith(".$it") }
+    return if (ok) parsed.toString() else null
 }
+
+internal fun isSupportedPage(url: String) = supportedPage(url) != null
 
 internal class Stream(val id: String, val pageUrl: String) {
     @Volatile var mediaUrl = ""
@@ -47,8 +52,8 @@ internal class StreamRegistry(private val resolver: Resolver) {
 
     fun get(id: String): Stream? = synchronized(streams) { streams[id] }
 
-    fun open(pageUrl: String): Stream {
-        if (!isSupportedPage(pageUrl)) throw UnsupportedSiteException()
+    fun open(rawUrl: String): Stream {
+        val pageUrl = supportedPage(rawUrl) ?: throw UnsupportedSiteException()
         val existing = synchronized(streams) { streams.values.firstOrNull { it.pageUrl == pageUrl } }
         if (existing != null && System.currentTimeMillis() < existing.expiresAt) return existing
         val mine = CompletableFuture<Stream>()

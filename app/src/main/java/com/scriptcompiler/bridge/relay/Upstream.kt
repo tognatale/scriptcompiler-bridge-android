@@ -38,7 +38,9 @@ internal class UpstreamClient(allowAddress: (InetAddress) -> Boolean) {
     fun fetch(url: String, headers: Map<String, String>, range: String?): Response {
         val target = url.toHttpUrlOrNull() ?: throw IOException("Upstream URL is not http")
         val sent = Headers.Builder()
-        headers.forEach { (name, value) -> sent.addUnsafeNonAscii(name, value) }
+        headers.forEach { (name, value) ->
+            if (value.none { (it < ' ' && it != '\t') || it == '\u007f' }) sent.addUnsafeNonAscii(name, value)
+        }
         sent.set("Accept-Encoding", "identity")
         if (!range.isNullOrEmpty()) sent.set("Range", range)
         val response = client.newCall(Request.Builder().url(target).headers(sent.build()).build()).execute()
