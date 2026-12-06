@@ -7,31 +7,50 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Switch
 import android.widget.TextView
-import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
-    private lateinit var dot: View
+    private lateinit var sign: View
+    private lateinit var mark: BridgeMarkView
     private lateinit var status: TextView
-    private lateinit var toggle: Button
+    private lateinit var detail: TextView
+    private lateinit var toggle: Switch
+    private lateinit var news: LinearLayout
+    private var shown: List<NewsItem>? = null
     private val listener: () -> Unit = { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        dot = findViewById(R.id.status_dot)
+        sign = findViewById(R.id.sign)
+        mark = findViewById(R.id.mark)
         status = findViewById(R.id.status_text)
+        detail = findViewById(R.id.status_detail)
         toggle = findViewById(R.id.toggle)
+        news = findViewById(R.id.news)
+        findViewById<TextView>(R.id.title).text = SpannableString(getString(R.string.app_name)).apply {
+            setSpan(ForegroundColorSpan(getColor(R.color.brand)), 0, BRAND_LETTERS, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         toggle.setOnClickListener {
             if (BridgeState.running) BridgeService.stop(this) else BridgeService.start(this)
         }
+        findViewById<View>(R.id.about).setOnClickListener { startActivity(Intent(this, AboutActivity::class.java)) }
         findViewById<Button>(R.id.open_funscripted).setOnClickListener { open("https://funscripted.com") }
         findViewById<Button>(R.id.open_scriptcompiler).setOnClickListener { open("https://scriptcompiler.com") }
 
-        if (savedInstanceState == null) askNotificationsOrStart()
-        showYtDlpVersion()
+        if (savedInstanceState == null) {
+            askNotificationsOrStart()
+            Stats.open(this)
+        }
     }
 
     override fun onStart() {
@@ -40,8 +59,15 @@ class MainActivity : Activity() {
         render()
     }
 
+    override fun onResume() {
+        super.onResume()
+        renderNews()
+        News.refresh(this, notify = false) { if (!isDestroyed) renderNews() }
+    }
+
     override fun onStop() {
         BridgeState.removeListener(listener)
+        mark.active = false
         super.onStop()
     }
 
@@ -64,25 +90,98 @@ class MainActivity : Activity() {
 
     private fun render() {
         val running = BridgeState.running
-        val error = BridgeState.error
-        dot.visibility = if (running) View.VISIBLE else View.GONE
-        status.text = when {
-            running -> getString(R.string.status_on)
-            error != null -> error
-            else -> getString(R.string.status_off)
-        }
-        status.setTextColor(getColor(if (!running && error != null) R.color.error else R.color.text))
-        toggle.setText(if (running) R.string.turn_off else R.string.turn_on)
-        toggle.setBackgroundResource(if (running) R.drawable.button_secondary else R.drawable.button_primary)
+        val error = BridgeState.error.takeUnless { running }
+        val ink = getColor(
+            when {
+                running -> R.color.sign_on_text
+                error != null -> R.color.sign_error_text
+                else -> R.color.text
+            }
+        )
+        sign.setBackgroundResource(
+            when {
+                running -> R.drawable.sign_on
+                error != null -> R.drawable.sign_error
+                else -> R.drawable.sign_off
+            }
+        )
+        status.setText(if (running) R.string.status_on else R.string.status_off)
+        status.setTextColor(ink)
+        detail.text = error ?: getString(if (running) R.string.detail_on else R.string.detail_off)
+        detail.setTextColor(
+            when {
+                running -> getColor(R.color.sign_on_detail)
+                error != null -> ink
+                else -> getColor(R.color.text_secondary)
+            }
+        )
+        toggle.isChecked = running
+        toggle.isActivated = error != null
+        mark.color = if (running || error != null) ink else getColor(R.color.text_muted)
+        mark.active = running
     }
 
-    private fun showYtDlpVersion() {
-        val footer = findViewById<TextView>(R.id.footer)
-        val app = application as BridgeApp
-        thread(name = "ytdlp-version") {
-            val version = runCatching { app.ytDlpVersion() }.getOrNull() ?: return@thread
-            runOnUiThread { if (!isDestroyed) footer.text = getString(R.string.ytdlp_version, version) }
+    private fun renderNews() {
+        val items = News.cached(this)
+        if (items == shown) return
+        shown = items
+        news.removeAllViews()
+        items.forEach { news.addView(card(it)) }
+    }
+
+    private fun card(item: NewsItem): View {
+        val card = layoutInflater.inflate(R.layout.item_news, news, false)
+        card.clipToOutline = true
+        val title = card.findViewById<TextView>(R.id.title)
+        val image = card.findViewById<ImageView>(R.id.image)
+        val close = card.findViewById<View>(R.id.close)
+        title.text = item.title
+        show(card.findViewById(R.id.subtitle), item.subtitle)
+        show(card.findViewById(R.id.body), plainText(item.body))
+        if (item.dismissible) {
+            close.setOnClickListener { dismiss(item) }
+            if (item.image == null) title.setPaddingRelative(0, 0, (36 * resources.displayMetrics.density).toInt(), 0)
+        } else {
+            close.visibility = View.GONE
         }
+        item.image?.let { url ->
+            image.contentDescription = item.imageAlt.ifEmpty { null }
+            News.image(this, url) {
+                if (!isDestroyed) {
+                    image.setImageBitmap(it)
+                    image.visibility = View.VISIBLE
+                }
+            }
+        }
+        val actions = card.findViewById<LinearLayout>(R.id.actions)
+        item.actions.forEach { action ->
+            val button = Button(this, null, 0, R.style.Widget_Bridge_Button)
+            button.text = action.label
+            button.setBackgroundResource(
+                when (action.style) {
+                    "PRIMARY" -> R.drawable.button_primary
+                    "LINK" -> R.drawable.button_text
+                    else -> R.drawable.button_secondary
+                }
+            )
+            button.setOnClickListener { if (action.url == null) dismiss(item) else open(action.url) }
+            actions.addView(
+                button,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (52 * resources.displayMetrics.density).toInt())
+                    .apply { topMargin = (10 * resources.displayMetrics.density).toInt() }
+            )
+        }
+        return card
+    }
+
+    private fun show(view: TextView, text: String) {
+        view.text = text
+        view.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun dismiss(item: NewsItem) {
+        News.dismiss(this, item.id)
+        renderNews()
     }
 
     private fun open(url: String) {
@@ -91,5 +190,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
+        const val BRAND_LETTERS = 6
     }
 }

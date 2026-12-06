@@ -1,16 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bridge</string>
+    <string name="app_name">ScriptCompiler Bridge</string>
+    <string name="launcher_name">SC Bridge</string>
     <string name="status_on">On</string>
     <string name="status_off">Off</string>
-    <string name="turn_on">Turn on</string>
-    <string name="turn_off">Turn off</string>
+    <string name="detail_on">Videos play over your own internet.</string>
+    <string name="detail_off">Turn on to play videos over your own internet.</string>
     <string name="help">Open a script on Funscripted or ScriptCompiler in Chrome. When Chrome asks to reach apps on this device, tap Allow.</string>
     <string name="open_funscripted">Open Funscripted</string>
     <string name="open_scriptcompiler">Open ScriptCompiler</string>
-    <string name="ytdlp_version">yt-dlp %1$s</string>
+    <string name="about">About</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="version">Version</string>
+    <string name="ytdlp">yt-dlp</string>
+    <string name="privacy">Bridge sends anonymous counts: opens, plays, tube site and country. No ID and no video link.</string>
+    <string name="licences">Open source licences</string>
+    <string name="company">Bliss Online Entertainment Inc.</string>
     <string name="notification_title">Bridge is on</string>
-    <string name="notification_text">Videos play over your phone\'s internet.</string>
+    <string name="notification_text">Videos play over your own internet.</string>
+    <string name="turn_off">Turn off</string>
     <string name="channel_name">Bridge</string>
+    <string name="channel_news">News</string>
     <string name="error_port">Port 9876 is in use by another app.</string>
 </resources>

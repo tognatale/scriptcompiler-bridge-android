@@ -4,6 +4,9 @@ import fi.iki.elonen.NanoHTTPD
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.Method
 import fi.iki.elonen.NanoHTTPD.Response
+import fi.iki.elonen.NanoWSD
+import fi.iki.elonen.NanoWSD.WebSocket
+import fi.iki.elonen.NanoWSD.WebSocketFrame
 import okhttp3.Headers
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,6 +16,9 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import okhttp3.Response as UpstreamResponse
 
 private const val MAX_BODY_BYTES = 16 * 1024
@@ -27,6 +33,8 @@ private val SAFE_HEADERS = mapOf(
     "Content-Security-Policy" to "sandbox; default-src 'none'",
 )
 private val REFRESH_CODES = setOf(403, 410)
+private const val SOCKET_PATH = "/ws/tracking"
+private const val PING_EVERY_MS = 3000L
 private val ALLOWED_HOSTS = setOf("127.0.0.1", "localhost")
 private val ALLOWED_ORIGIN = Regex(
     """^https?://(localhost|127\.0\.0\.1)(:\d+)?$|^https://(.*\.)?scriptcompiler\.com$|^https://(www\.)?funscripted\.com$""",
@@ -40,28 +48,64 @@ class RelayServer(
 ) {
     private val registry = StreamRegistry(resolver)
     private val upstream = UpstreamClient(allowAddress)
-    private val http = object : NanoHTTPD("127.0.0.1", port) {
-        override fun serve(session: IHTTPSession): Response = handle(session)
+    private val sockets = ConcurrentHashMap.newKeySet<WebSocket>()
+    private val pinger = Executors.newSingleThreadScheduledExecutor()
+    private val http = object : NanoWSD("127.0.0.1", port) {
+        override fun serve(session: IHTTPSession): Response = when {
+            !isWebsocketRequested(session) -> handle(session)
+            !allowed(session.headers) -> json(403, "error" to "Forbidden")
+            session.uri != SOCKET_PATH -> notFound()
+            else -> super.serve(session)
+        }
+
+        override fun openWebSocket(handshake: IHTTPSession): WebSocket = IdleSocket(handshake)
         override fun useGzipWhenAccepted(r: Response) = false
+    }
+
+    private inner class IdleSocket(handshake: IHTTPSession) : WebSocket(handshake) {
+        override fun onOpen() {
+            sockets.add(this)
+        }
+
+        override fun onClose(code: WebSocketFrame.CloseCode?, reason: String?, initiatedByRemote: Boolean) {
+            sockets.remove(this)
+        }
+
+        override fun onMessage(message: WebSocketFrame?) = Unit
+        override fun onPong(pong: WebSocketFrame?) = Unit
+        override fun onException(exception: IOException?) {
+            sockets.remove(this)
+        }
     }
 
     val listeningPort: Int get() = http.listeningPort
     val isAlive: Boolean get() = http.isAlive
 
-    fun start() = http.start()
+    fun start() {
+        http.start()
+        pinger.scheduleWithFixedDelay({
+            sockets.forEach { socket -> runCatching { socket.ping(ByteArray(0)) }.onFailure { sockets.remove(socket) } }
+        }, PING_EVERY_MS, PING_EVERY_MS, TimeUnit.MILLISECONDS)
+    }
 
     fun stop() {
+        pinger.shutdownNow()
         http.stop()
         upstream.close()
+    }
+
+    private fun allowed(headers: Map<String, String>): Boolean {
+        val origin = headers["origin"]
+        val host = headers["host"].orEmpty().trim().lowercase().substringBefore(':')
+        return host in ALLOWED_HOSTS && (origin == null || ALLOWED_ORIGIN.matches(origin))
     }
 
     private fun handle(session: IHTTPSession): Response {
         val headers = session.headers
         val body = readBody(session)
         val origin = headers["origin"]
-        val host = headers["host"].orEmpty().trim().lowercase().substringBefore(':')
         val response = when {
-            host !in ALLOWED_HOSTS || (origin != null && !ALLOWED_ORIGIN.matches(origin)) -> json(403, "error" to "Forbidden")
+            !allowed(headers) -> json(403, "error" to "Forbidden")
             origin == null -> route(session, body)
             else -> {
                 val isPreflight = session.method == Method.OPTIONS && "access-control-request-method" in headers

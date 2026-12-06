@@ -6,34 +6,28 @@ import com.scriptcompiler.bridge.relay.RESOLVE_TIMEOUT_MS
 import com.scriptcompiler.bridge.relay.ResolvedMedia
 import com.scriptcompiler.bridge.relay.Resolver
 import com.scriptcompiler.bridge.relay.YTDLP_ARGS
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.io.IOException
-import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-private val executor = Executors.newCachedThreadPool()
+private val executor = Executors.newFixedThreadPool(2) { Thread(null, it, "ytdlp", PYTHON_STACK_BYTES) }
 
 class YtDlpResolver(context: Context) : Resolver {
     private val app = context.applicationContext as BridgeApp
 
     override fun resolve(pageUrl: String): ResolvedMedia {
         app.awaitYtDlp()
-        val request = YoutubeDLRequest(pageUrl)
-            .addOption("--dump-json")
-            .addCommands(YTDLP_ARGS + "--")
-        if (needsLegacyTls(pageUrl)) request.addOption("--legacy-server-connect")
-        val processId = UUID.randomUUID().toString()
-        val task = executor.submit<String> { YoutubeDL.execute(request, processId, null).out }
+        val args = if (needsLegacyTls(pageUrl)) YTDLP_ARGS + "--legacy-server-connect" else YTDLP_ARGS
+        val task = executor.submit<String> {
+            ytDlpModule().callAttr("resolve", pageUrl, *args.toTypedArray()).toString()
+        }
         val out = try {
             task.get(RESOLVE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
-            YoutubeDL.destroyProcessById(processId)
             task.cancel(true)
             throw IOException("yt-dlp timed out")
         } catch (e: ExecutionException) {

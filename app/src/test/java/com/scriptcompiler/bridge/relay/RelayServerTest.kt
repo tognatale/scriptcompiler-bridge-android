@@ -5,6 +5,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -24,6 +27,8 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -455,5 +460,36 @@ class RelayServerTest {
         assertThrows(IOException::class.java) { second.start() }
         first.stop()
         assertFalse(first.isAlive)
+    }
+
+    private fun socket(server: RelayServer, origin: String, path: String = "/ws/tracking"): Pair<CountDownLatch, CountDownLatch> {
+        val opened = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        val request = Request.Builder().url("ws://127.0.0.1:${server.listeningPort}$path").header("Origin", origin).build()
+        client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) = opened.countDown()
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = ended.countDown()
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = ended.countDown()
+        })
+        return opened to ended
+    }
+
+    @Test
+    fun socketOpensForScriptCompilerAndStaysOpen() {
+        val server = startRelay { throw IOException("unused") }
+        val (opened, ended) = socket(server, "https://scriptcompiler.com")
+        assertTrue(opened.await(5, TimeUnit.SECONDS))
+        assertFalse(ended.await(7, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun socketRefusesOtherOriginsAndPaths() {
+        val server = startRelay { throw IOException("unused") }
+        val (evilOpened, evilEnded) = socket(server, "https://evil.example")
+        assertTrue(evilEnded.await(5, TimeUnit.SECONDS))
+        assertEquals(1L, evilOpened.count)
+        val (pathOpened, pathEnded) = socket(server, "https://scriptcompiler.com", "/ws/other")
+        assertTrue(pathEnded.await(5, TimeUnit.SECONDS))
+        assertEquals(1L, pathOpened.count)
     }
 }

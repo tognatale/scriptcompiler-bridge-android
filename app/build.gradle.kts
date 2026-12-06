@@ -1,9 +1,15 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.chaquo.python")
 }
+
+val releaseKeyFile = (findProperty("bridgeReleaseKey") as String? ?: System.getenv("BRIDGE_RELEASE_KEY"))
+    ?.let(::file)?.takeIf { it.isFile }
+val releaseKey = releaseKeyFile?.let { f -> Properties().apply { f.inputStream().use(::load) } }
 
 android {
     namespace = "com.scriptcompiler.bridge"
@@ -16,14 +22,25 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    signingConfigs {
+        releaseKey?.let { key ->
+            create("release") {
+                storeFile = releaseKeyFile!!.resolveSibling(key.getProperty("storeFile"))
+                storePassword = key.getProperty("storePassword")
+                keyAlias = key.getProperty("keyAlias")
+                keyPassword = key.getProperty("keyPassword")
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -35,10 +52,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
 
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        pip {
+            install("yt-dlp==2026.12.6")
         }
     }
 }
@@ -50,8 +70,8 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("org.nanohttpd:nanohttpd-websocket:2.3.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")

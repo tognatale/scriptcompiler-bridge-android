@@ -10,17 +10,28 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import com.scriptcompiler.bridge.relay.RelayServer
+import com.scriptcompiler.bridge.relay.Resolver
 import java.io.IOException
 
 class BridgeService : Service() {
     private var server: RelayServer? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val newsCheck = object : Runnable {
+        override fun run() {
+            News.refresh(this@BridgeService, notify = true)
+            handler.postDelayed(this, NEWS_EVERY_MS)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            remember(this, false)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -31,7 +42,13 @@ class BridgeService : Service() {
             return START_NOT_STICKY
         }
         if (server == null) {
-            val relay = RelayServer(YtDlpResolver(this), BuildConfig.VERSION_NAME)
+            val ytDlp = YtDlpResolver(this)
+            val resolver = Resolver { pageUrl ->
+                runCatching { ytDlp.resolve(pageUrl) }
+                    .also { Stats.stream(this, pageUrl, it.isSuccess) }
+                    .getOrThrow()
+            }
+            val relay = RelayServer(resolver, BuildConfig.VERSION_NAME)
             try {
                 relay.start()
             } catch (e: IOException) {
@@ -41,12 +58,15 @@ class BridgeService : Service() {
             }
             server = relay
             BridgeState.set(true)
+            remember(this, true)
             (application as BridgeApp).updateYtDlpIfDue()
+            handler.post(newsCheck)
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(newsCheck)
         server?.let {
             it.stop()
             server = null
@@ -91,9 +111,11 @@ class BridgeService : Service() {
     }
 
     companion object {
+        const val KEY_ENABLED = "enabled"
         private const val CHANNEL_ID = "bridge"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.scriptcompiler.bridge.STOP"
+        private const val NEWS_EVERY_MS = 6 * 60 * 60 * 1000L
 
         fun start(context: Context) {
             val intent = Intent(context, BridgeService::class.java)
@@ -101,7 +123,12 @@ class BridgeService : Service() {
         }
 
         fun stop(context: Context) {
+            remember(context, false)
             context.stopService(Intent(context, BridgeService::class.java))
+        }
+
+        private fun remember(context: Context, enabled: Boolean) {
+            context.getSharedPreferences("bridge", Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
         }
     }
 }

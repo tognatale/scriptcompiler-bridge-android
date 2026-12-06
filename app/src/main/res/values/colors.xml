@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="accent">#2563EB</color>
-    <color name="icon_background">#3B82F6</color>
-    <color name="background">#111827</color>
-    <color name="surface">#1F2937</color>
-    <color name="outline">#374151</color>
-    <color name="text">#F9FAFB</color>
-    <color name="text_secondary">#9CA3AF</color>
-    <color name="text_muted">#6B7280</color>
-    <color name="on">#22C55E</color>
-    <color name="error">#F87171</color>
+    <color name="background">#0F1113</color>
+    <color name="surface">#1A1D21</color>
+    <color name="outline">#2E333A</color>
+    <color name="text">#F4F5F6</color>
+    <color name="text_secondary">#A9B0B8</color>
+    <color name="text_muted">#7C8590</color>
+    <color name="brand">#FF0000</color>
+    <color name="action">#D61F26</color>
+    <color name="sign_on">#0B7A45</color>
+    <color name="sign_on_text">#FFFFFF</color>
+    <color name="sign_on_detail">#D9F2E5</color>
+    <color name="sign_off_line">#5E6772</color>
+    <color name="sign_error">#F5C400</color>
+    <color name="sign_error_text">#1B1600</color>
+    <color name="scrim">#99000000</color>
+    <color name="icon_background">#FFFFFF</color>
 </resources>
