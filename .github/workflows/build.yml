@@ -1,0 +1,72 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check the tag matches the app version
+        run: grep -q "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+
+      - name: Test and build
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Upload the unsigned APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+
+      - name: Sign
+        env:
+          KEYSTORE_B64: ${{ secrets.BRIDGE_KEYSTORE_B64 }}
+          KEY_PASSWORD: ${{ secrets.BRIDGE_KEY_PASSWORD }}
+        run: |
+          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias bridge-release \
+            --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out scriptcompiler-bridge.apk app-release-unsigned.apk
+          rm -f "$RUNNER_TEMP/release.jks"
+          "$TOOLS/zipalign" -c 4 scriptcompiler-bridge.apk
+          "$TOOLS/apksigner" verify --print-certs scriptcompiler-bridge.apk \
+            | grep -q 'SHA-256 digest: 9e4da83cd36e6da52a401c000753fc834af2c1af7d232a4031c5a95f1b89c380'
+          sha256sum scriptcompiler-bridge.apk
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" scriptcompiler-bridge.apk --repo "$GITHUB_REPOSITORY" --draft --generate-notes --verify-tag
