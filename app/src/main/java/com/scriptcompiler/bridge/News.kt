@@ -86,7 +86,7 @@ internal fun plainText(html: String): String = Html.fromHtml(html, Html.FROM_HTM
 
 object News {
     const val APP_ID = "e370162d-56e1-4a13-8b30-3ddebd7a6a20"
-    private const val FEED = "https://appserver.telemacy.com/api/v1/announcements?appId=$APP_ID"
+    private const val FEED = "https://appserver.synkink.com/api/v1/announcements?appId=$APP_ID"
     private const val CHANNEL = "news"
     private const val KEY_JSON = "news_json"
     private const val KEY_AT = "news_at"
